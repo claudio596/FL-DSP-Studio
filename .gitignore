@@ -30,3 +30,10 @@ third_party/*/.github/
 
 !.github/
 !.github/workflows/build.yml
+
+# Pacchetti release compilati localmente
+build_win/
+FL-DSP-Studio-Windows/
+FL-DSP-Studio-Linux/
+*.zip
+*.tar.gz
