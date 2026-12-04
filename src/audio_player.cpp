@@ -68,40 +68,52 @@ void AudioPlayer::renderAudio(float* out_frames, unsigned int frame_count) {
 
 bool AudioPlayer::loadFile(const std::string& path, AudioData& out_data) {
     stop();
-    ma_decoder_config dec_cfg = ma_decoder_config_init(ma_format_f32, 1, 44100);
+
+    // 1. Apri il file mantenendo canali e sample rate nativi (compatibile con WAV 24/32-bit su Windows)
+    ma_decoder_config dec_cfg = ma_decoder_config_init(ma_format_f32, 0, 0);
     ma_decoder decoder;
     std::string target_path = path;
 
-    // 1. Prova ad aprire direttamente con miniaudio
     if (ma_decoder_init_file(target_path.c_str(), &dec_cfg, &decoder) != MA_SUCCESS) {
-        // 2. Fallback universale con ffmpeg se il WAV ha un header esteso o formato speciale
+#ifdef _WIN32
+        // Su Windows evita di aprire finestre nere del terminale se ffmpeg non è installato
+        return false;
+#else
         std::string temp_wav = (std::filesystem::temp_directory_path() / "fl_dsp_temp_decode.wav").string();
         std::string cmd = "ffmpeg -y -v error -i \"" + path + "\" -ac 1 -ar 44100 -c:a pcm_s16le \"" + temp_wav + "\"";
-        if (std::system(cmd.c_str()) != 0) {
-            return false;
-        }
+        if (std::system(cmd.c_str()) != 0) return false;
         target_path = temp_wav;
-        if (ma_decoder_init_file(target_path.c_str(), &dec_cfg, &decoder) != MA_SUCCESS) {
-            return false;
-        }
+        if (ma_decoder_init_file(target_path.c_str(), &dec_cfg, &decoder) != MA_SUCCESS) return false;
+#endif
     }
 
+    ma_uint32 channels = decoder.outputChannels;
+    ma_uint32 native_sr = decoder.outputSampleRate;
+    if (channels == 0) channels = 1;
+    if (native_sr == 0) native_sr = 44100;
+
     out_data.x_orig.clear();
-    const ma_uint64 chunk_size = 16384;
-    std::vector<float> temp_buf(chunk_size);
+    const ma_uint64 chunk_frames = 16384;
+    std::vector<float> temp_buf(chunk_frames * channels);
 
     while (true) {
         ma_uint64 frames_read = 0;
-        ma_result res = ma_decoder_read_pcm_frames(&decoder, temp_buf.data(), chunk_size, &frames_read);
+        ma_result res = ma_decoder_read_pcm_frames(&decoder, temp_buf.data(), chunk_frames, &frames_read);
         if (frames_read > 0) {
-            out_data.x_orig.insert(out_data.x_orig.end(), temp_buf.begin(), temp_buf.begin() + static_cast<size_t>(frames_read));
+            for (ma_uint64 i = 0; i < frames_read; ++i) {
+                float mono_sample = 0.0f;
+                for (ma_uint32 c = 0; c < channels; ++c) {
+                    mono_sample += temp_buf[i * channels + c];
+                }
+                out_data.x_orig.push_back(mono_sample / static_cast<float>(channels));
+            }
         }
         if (res != MA_SUCCESS || frames_read == 0) {
             break;
         }
     }
 
-    out_data.sample_rate = 44100;
+    out_data.sample_rate = static_cast<int>(native_sr);
     ma_decoder_uninit(&decoder);
     return !out_data.x_orig.empty();
 }
