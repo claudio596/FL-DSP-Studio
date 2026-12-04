@@ -6,9 +6,13 @@
 #include <filesystem>
 #include <thread>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <commdlg.h>
+#endif
+
 namespace fs = std::filesystem;
 
-// Pulisce eventuali ritorni a capo (\n o \r) aggiunti da Zenity su Linux
 static std::string cleanPath(const char* raw_path) {
     std::string s(raw_path ? raw_path : "");
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) {
@@ -20,6 +24,40 @@ static std::string cleanPath(const char* raw_path) {
 void openAudioFileDialog(AppState& state) {
     if (state.is_loading.load()) return;
 
+#ifdef _WIN32
+    wchar_t szFile[MAX_PATH] = {0};
+    OPENFILENAMEW ofn = {0};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = nullptr;
+    ofn.lpstrFile = szFile;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrFilter = L"Audio Files (*.wav;*.mp3;*.flac;*.m4a)\0*.wav;*.mp3;*.flac;*.m4a\0All Files (*.*)\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetOpenFileNameW(&ofn)) {
+        std::wstring wpath(szFile);
+        int len = WideCharToMultiByte(CP_UTF8, 0, wpath.c_str(), -1, nullptr, 0, nullptr, nullptr);
+        std::string utf8_path(len > 0 ? len - 1 : 0, '\0');
+        if (len > 0) WideCharToMultiByte(CP_UTF8, 0, wpath.c_str(), -1, &utf8_path[0], len, nullptr, nullptr);
+
+        state.current_file = utf8_path;
+        state.loading_message = "Caricamento file audio e calcolo spettri FFT...";
+        state.is_loading.store(true);
+
+        std::thread([&state, wpath]() {
+            bool ok = state.main_player.loadFileW(wpath, state.audio);
+            if (ok) {
+                DSPEngine::processAudio(state.audio, state.dsp_params);
+                state.main_player.setMonoBuffer(state.audio.x_mod, state.audio.sample_rate);
+            }
+            state.is_loading.store(false);
+            if (!ok) {
+                MessageBoxW(nullptr, L"Impossibile decodificare questo file audio.\nVerifica che non sia protetto da DRM o danneggiato.", L"FL-DSP Studio - Errore Caricamento", MB_ICONERROR | MB_OK);
+            }
+        }).detach();
+    }
+#else
     const char* flt[] = {"*.wav", "*.mp3", "*.flac"};
     const char* p = tinyfd_openFileDialog("Seleziona File Audio", "", 3, flt, "Audio Files", 0);
     std::string path_str = cleanPath(p);
@@ -37,6 +75,7 @@ void openAudioFileDialog(AppState& state) {
             state.is_loading.store(false);
         }).detach();
     }
+#endif
 }
 
 void renderMenuBar(AppState& state) {
@@ -86,19 +125,22 @@ void renderMenuBar(AppState& state) {
             state.is_loading.store(true);
 
             std::thread([&state, file_copy]() {
-                fs::path p(file_copy);
-                std::string stem_name = p.stem().string();
-                std::string out_dir = (fs::temp_directory_path() / "cpp_demucs_out").string();
+                fs::path p = fs::u8path(file_copy);
+                std::string stem_name = p.stem().u8string();
+                std::string out_dir = (fs::temp_directory_path() / "cpp_demucs_out").u8string();
 
 #ifdef _WIN32
                 std::string cmd = "demucs --segment 7 -o \"" + out_dir + "\" \"" + file_copy + "\"";
+                int ret = std::system(cmd.c_str());
 #else
                 std::string cmd = "LD_LIBRARY_PATH=\"\" demucs --segment 7 -o \"" + out_dir + "\" \"" + file_copy + "\"";
+                int ret = std::system(cmd.c_str());
 #endif
-                if (std::system(cmd.c_str()) == 0) {
+                bool ok = false;
+                if (ret == 0) {
                     const char* files[4] = {"drums.wav", "bass.wav", "vocals.wav", "other.wav"};
                     std::vector<std::vector<float>> loaded_tracks(4);
-                    bool ok = true;
+                    ok = true;
                     for (int k = 0; k < 4; ++k) {
                         AudioData tmp;
                         std::string fp = out_dir + "/htdemucs/" + stem_name + "/" + files[k];
@@ -120,6 +162,16 @@ void renderMenuBar(AppState& state) {
                     }
                 }
                 state.is_loading.store(false);
+#ifdef _WIN32
+                if (!ok) {
+                    MessageBoxW(nullptr,
+                        L"Demucs AI non è installato o non è nel PATH di Windows.\n\n"
+                        L"Per attivarlo, apri PowerShell ed esegui:\n"
+                        L"pip install demucs soundfile\n\n"
+                        L"(Puoi comunque usare subito '1. Scomponi per Bande di Frequenza FFT').",
+                        L"FL-DSP Studio - Demucs AI non trovato", MB_ICONINFORMATION | MB_OK);
+                }
+#endif
             }).detach();
         }
         ImGui::EndMenu();

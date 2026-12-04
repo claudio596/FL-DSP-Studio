@@ -61,6 +61,10 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 find_package(OpenGL REQUIRED)
 target_link_libraries(${PROJECT_NAME} PRIVATE glfw OpenGL::GL)
 
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE mfplat mfreadwrite mfuuid)
+endif()
+
 if(UNIX AND NOT APPLE)
     target_link_libraries(${PROJECT_NAME} PRIVATE dl pthread m)
 endif()
