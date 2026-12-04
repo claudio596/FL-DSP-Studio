@@ -1,0 +1,70 @@
+name: Release Software (Windows & Linux)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build Windows Executable
+        run: cmake --build build --config Release -j4
+      - name: Package Windows ZIP
+        run: |
+          mkdir FL-DSP-Studio-Windows
+          copy build\Release\FL_DSP_Studio.exe FL-DSP-Studio-Windows\
+          xcopy /E /I assets FL-DSP-Studio-Windows\assets\
+          powershell Compress-Archive -Path FL-DSP-Studio-Windows -DestinationPath FL-DSP-Studio-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-pkg
+          path: FL-DSP-Studio-Windows-x64.zip
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux Dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake libgl1-mesa-dev xorg-dev zenity ffmpeg
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF
+      - name: Build Linux Executable
+        run: cmake --build build -j4
+      - name: Package Linux TAR.GZ
+        run: |
+          mkdir -p FL-DSP-Studio-Linux
+          cp build/FL_DSP_Studio FL-DSP-Studio-Linux/
+          cp -r assets FL-DSP-Studio-Linux/
+          tar -czvf FL-DSP-Studio-Linux-x64.tar.gz FL-DSP-Studio-Linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-pkg
+          path: FL-DSP-Studio-Linux-x64.tar.gz
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            FL-DSP-Studio-Windows-x64.zip
+            FL-DSP-Studio-Linux-x64.tar.gz
+          body: |
+            ### Download diretto FL-DSP Studio
+            - **Windows (64-bit):** Scarica `FL-DSP-Studio-Windows-x64.zip`, estrai la cartella e avvia `FL_DSP_Studio.exe`.
+            - **Linux (Ubuntu/Debian):** Scarica `FL-DSP-Studio-Linux-x64.tar.gz`, estrai e avvia `./FL_DSP_Studio`.
