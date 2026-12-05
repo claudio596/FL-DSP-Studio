@@ -39,6 +39,9 @@ set(APP_SOURCES
     src/stems_row.cpp
     src/ui_compressor.cpp
     src/ui_loading.cpp
+    src/ui_setup.cpp
+    src/menu_file.cpp
+    src/menu_stems.cpp
 )
 
 if(WIN32)

@@ -1,4 +1,3 @@
-#define STB_IMAGE_IMPLEMENTATION
 #include "icon_data.hpp"
 #include "app_state.hpp"
 #include "imgui.h"
@@ -7,7 +6,6 @@
 #include "implot.h"
 #include <GLFW/glfw3.h>
 #include <cstdio>
-
 
 static AppState* g_state = nullptr;
 
@@ -45,7 +43,6 @@ static void loadWindowIcon(GLFWwindow* window) {
     glfwSetWindowIcon(window, 1, &img);
 }
 
-
 int main(int argc, char** argv) {
     (void)argc; (void)argv;
 
@@ -76,6 +73,7 @@ int main(int argc, char** argv) {
     ImGui_ImplOpenGL3_Init("#version 330");
 
     AppState state;
+    state.demucs_installed = checkDemucsAvailable();
     g_state = &state;
 
     while (!glfwWindowShouldClose(window)) {
