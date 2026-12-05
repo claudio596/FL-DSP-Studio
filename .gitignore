@@ -33,3 +33,4 @@ third_party/*/tests/
 third_party/*/test/
 third_party/*/tools/
 third_party/*/.github/
+*.run
