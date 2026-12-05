@@ -1,36 +1,29 @@
-# Cartelle di compilazione ed eseguibili locali
 build/
 build_win/
 *.exe
 *.out
 *.o
 *.obj
-
-# Pacchetti temporanei generati per le Release
 FL-DSP-Studio-Windows/
 FL-DSP-Studio-Linux/
+pkg_deb/
 *.zip
 *.tar.gz
-
-# File temporanei di interfaccia, prontuario locale e sistema
+*.run
+*.deb
 imgui.ini
 COMANDI.txt
 .DS_Store
 Thumbs.db
 .vscode/
-
-# File audio pesanti (escludendo la cartella assets/)
 *.wav
 *.mp3
 *.flac
 *.ogg
 !assets/*
-
-# Cartelle superflue delle librerie in third_party
 third_party/*/docs/
 third_party/*/examples/
 third_party/*/tests/
 third_party/*/test/
 third_party/*/tools/
 third_party/*/.github/
-*.run
